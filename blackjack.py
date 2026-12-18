@@ -89,7 +89,7 @@ ASK = {
 
 def reaction(ev):
     """(kind, facts) for an event worth a comment, else None."""
-    who = ev.get("player", "Il giocatore")
+    who = str(ev.get("player", "Il giocatore"))[:20]  # typed on the tablet: keep it short in the prompt
     t = ev.get("type")
     if t == "decision":
         rec = recommended(ev["total"], ev["soft"], ev["dealer"], ev["can_double"])

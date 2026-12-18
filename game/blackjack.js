@@ -103,13 +103,17 @@
     '#setup{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(5,25,15,.92);text-align:center;padding-top:90px;z-index:5}' +
     '#setup h1{font-size:64px;margin:0 0 10px;letter-spacing:4px;color:#ffd54a}' +
     '#setup .n{display:inline-block;width:110px;height:110px;line-height:110px;margin:16px;border-radius:55px;font-size:52px;font-weight:bold;background:#f4f1e8;color:#0c3b24}' +
+    '#setup input{font-size:28px;width:300px;padding:8px 12px;margin:6px;border-radius:10px;border:2px solid #ffd54a;background:#f4f1e8;color:#0c3b24;text-align:center}' +
+    '#setup .n.on{background:#ffd54a}' +
+    '#exit{position:fixed;top:10px;right:12px;padding:8px 16px;border-radius:20px;font-size:18px;font-weight:bold;background:rgba(0,0,0,.4);color:#f4f1e8;display:none}' +
     '#say{position:fixed;left:24px;right:24px;bottom:8px;font-size:24px;text-align:center;color:#fff;z-index:10;' +
       'background:rgba(10,20,40,.9);border-radius:14px;padding:9px 14px;opacity:0;-webkit-transition:opacity .4s;transition:opacity .4s}' +
     '</style>';
   document.body.innerHTML = '<div id="dealer"><div class="lbl">BANCO · PEPPER</div><div class="hand" id="dh"></div><div class="tot" id="dt"></div></div>' +
     '<div id="seats"></div><div id="bar"></div><div id="say"></div>' +
     '<div id="setup"><h1>BLACKJACK</h1><div style="font-size:26px">Quanti giocatori?</div>' +
-    '<span class="n" data-n="1">1</span><span class="n" data-n="2">2</span><span class="n" data-n="3">3</span><span class="n" data-n="4">4</span></div>';
+    '<span class="n" data-n="1">1</span><span class="n" data-n="2">2</span><span class="n" data-n="3">3</span><span class="n" data-n="4">4</span>' +
+    '<div id="names"></div></div><div id="exit" data-a="exit">ESCI</div>';
 
   var CHIP_COL = { 5: '#c62828', 10: '#1565c0', 25: '#2e7d32', 50: '#6a1b9a' };
 
@@ -133,7 +137,7 @@
     var h = '', i;
     for (i = 0; i < players.length; i++) {
       var p = players[i], ph = cardsHtml(p.cards, false), v = value(p.cards);
-      h += '<div class="seat' + (i === active ? ' act' : '') + '"><div class="nm">' + p.name + '</div>' +
+      h += '<div class="seat' + (i === active ? ' act' : '') + '"><div class="nm">' + esc(p.name) + '</div>' +
         '<div class="cr">crediti ' + p.credits + '</div>' +
         '<div class="hand" style="width:' + ph.width + 'px">' + ph.html + '</div>' +
         (p.cards.length ? '<div class="tot">' + (v.soft && v.total < 21 ? (v.total - 10) + '/' : '') + v.total + '</div>' : '') +
@@ -155,18 +159,45 @@
       b = '<span class="btn" data-a="hit">CARTA</span><span class="btn" data-a="stand">STAI</span>' +
         '<span class="btn' + (canDouble(ap) ? '' : ' off') + '" data-a="double">RADDOPPIA</span>';
     } else if (phase === 'done') b = '<span class="btn" data-a="next">NUOVA MANO</span>';
+    el('exit').style.display = phase === 'bet' || phase === 'done' ? 'block' : 'none';  // not mid-hand
     el('bar').innerHTML = b;
   }
 
   function allBet() { for (var i = 0; i < players.length; i++) if (!players[i].bet) return false; return players.length > 0; }
   function canDouble(p) { return p && p.cards.length === 2 && p.credits >= p.bet; }
 
-  function start(n) {
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+  var names = ['Giocatore 1', 'Giocatore 2', 'Giocatore 3', 'Giocatore 4'], chosen = 0;
+  function pick(n) {                       // setup step 2: name fields for n players
+    chosen = n;
+    var spans = el('setup').getElementsByTagName('span'), h = '', i;
+    for (i = 0; i < spans.length; i++) spans[i].className = 'n' + (+spans[i].getAttribute('data-n') === n ? ' on' : '');
+    for (i = 0; i < n; i++) h += '<div><input id="nm' + i + '" maxlength="14" value="' + esc(names[i]) + '"></div>';
+    el('names').innerHTML = h + '<div class="btn" data-a="go" style="margin-top:14px">INIZIA</div>';
+  }
+
+  function start() {
     players = [];
-    for (var i = 0; i < n; i++) players.push({ name: 'Giocatore ' + (i + 1), credits: START, bet: 0, lastBet: 10, cards: [], res: '' });
+    for (var i = 0; i < chosen; i++) {
+      var v = el('nm' + i).value.replace(/\s+/g, ' ').replace(/^ | $/g, '');
+      names[i] = v || 'Giocatore ' + (i + 1);
+      players.push({ name: names[i], credits: START, bet: 0, lastBet: 10, cards: [], res: '' });
+    }
+    if (document.activeElement) document.activeElement.blur();  // close the on-screen keyboard
     el('setup').style.display = 'none';
-    send({ type: 'start', players: n });
+    send({ type: 'start', players: chosen });
     newHand();
+  }
+
+  function exitGame() {
+    phase = 'setup'; players = []; dealer = []; active = -1;
+    el('seats').innerHTML = ''; el('bar').innerHTML = ''; el('dh').innerHTML = ''; el('dt').innerHTML = '';
+    el('exit').style.display = 'none'; el('names').innerHTML = '';
+    var spans = el('setup').getElementsByTagName('span');
+    for (var i = 0; i < spans.length; i++) spans[i].className = 'n';
+    el('setup').style.display = 'block';
+    send({ type: 'exit' });
   }
 
   function newHand() {
@@ -279,9 +310,11 @@
   document.body.onclick = function (e) {
     var t = e.target, g = function (k) { return t.getAttribute && t.getAttribute(k); };
     ac();
-    if (g('data-n')) return start(+g('data-n'));
+    if (g('data-n')) return pick(+g('data-n'));
     if (g('data-a')) {
       var a = g('data-a');
+      if (a === 'go') return start();
+      if (a === 'exit') return (phase === 'bet' || phase === 'done') && exitGame();
       if (a === 'deal') return deal();
       if (a === 'next') return newHand();
       return act(a);
